@@ -1,0 +1,71 @@
+name: RECORDER X APK CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    env:
+      RECORDERX_KEYSTORE_BASE64: ${{ secrets.RECORDERX_KEYSTORE_BASE64 }}
+      RECORDERX_KEYSTORE_PASSWORD: ${{ secrets.RECORDERX_KEYSTORE_PASSWORD }}
+      RECORDERX_KEY_ALIAS: ${{ secrets.RECORDERX_KEY_ALIAS }}
+      RECORDERX_KEY_PASSWORD: ${{ secrets.RECORDERX_KEY_PASSWORD }}
+      RECORDERX_APP_SIGNER_SHA256: ${{ secrets.RECORDERX_APP_SIGNER_SHA256 }}
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK packages
+        run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0' 'ndk;27.2.12479018' 'cmake;3.22.1'
+
+      - name: Run unit tests
+        run: gradle testDebugUnitTest --stacktrace
+
+      - name: Build debug APK
+        run: gradle assembleDebug --stacktrace
+
+      - name: Prepare release signing key
+        if: ${{ env.RECORDERX_KEYSTORE_BASE64 != '' && env.RECORDERX_KEYSTORE_PASSWORD != '' && env.RECORDERX_KEY_ALIAS != '' && env.RECORDERX_KEY_PASSWORD != '' && env.RECORDERX_APP_SIGNER_SHA256 != '' }}
+        run: |
+          echo "$RECORDERX_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/recorderx-release.jks"
+          echo "RECORDERX_KEYSTORE_PATH=$RUNNER_TEMP/recorderx-release.jks" >> "$GITHUB_ENV"
+
+      - name: Build signed release APK
+        if: ${{ env.RECORDERX_KEYSTORE_BASE64 != '' && env.RECORDERX_KEYSTORE_PASSWORD != '' && env.RECORDERX_KEY_ALIAS != '' && env.RECORDERX_KEY_PASSWORD != '' && env.RECORDERX_APP_SIGNER_SHA256 != '' }}
+        run: gradle assembleRelease --stacktrace
+
+      - name: Explain release APK omission
+        if: ${{ env.RECORDERX_KEYSTORE_BASE64 == '' || env.RECORDERX_KEYSTORE_PASSWORD == '' || env.RECORDERX_KEY_ALIAS == '' || env.RECORDERX_KEY_PASSWORD == '' || env.RECORDERX_APP_SIGNER_SHA256 == '' }}
+        run: echo 'Signed release APK skipped. Debug APK is available for device testing; configure your own signing secrets for release.'
+
+      - name: Upload APK artifacts only
+        uses: actions/upload-artifact@v4
+        with:
+          name: RECORDER-X-v3.0-APK
+          path: |
+            app/build/outputs/apk/debug/*.apk
+            app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+          retention-days: 14

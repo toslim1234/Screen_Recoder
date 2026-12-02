@@ -1,0 +1,6 @@
+<resources>
+    <string name="app_name">Recorder X</string>
+    <string name="notification_channel_name">Screen recording</string>
+    <string name="notification_title">Recorder X is recording</string>
+    <string name="privacy_summary">Recorder X captures your screen only after you tap Start and approve Android’s screen-capture prompt. Recordings are saved locally on your device. The app does not include analytics, advertising, accounts, or network access.</string>
+</resources>
